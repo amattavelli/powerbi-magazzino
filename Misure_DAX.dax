@@ -1,0 +1,249 @@
+// ═══════════════════════════════════════════════════════════════
+//  MISURE DAX – Analisi Magazzino
+//  Tabella misure: crea una tabella vuota chiamata "_Misure"
+//  (Modellazione → Nuova tabella → _Misure = {""} → elimina colonna)
+// ═══════════════════════════════════════════════════════════════
+
+
+// ───────────────────────────────────────────────────────────────
+//  SEZIONE 1 – GIACENZE E STOCK
+// ───────────────────────────────────────────────────────────────
+
+// Totale carichi (quantità in ingresso)
+Totale Carichi =
+CALCULATE(
+    SUM(Movimenti[Quantita]),
+    Movimenti[Tipo] = "CARICO"
+)
+
+// Totale scarichi (quantità in uscita)
+Totale Scarichi =
+CALCULATE(
+    SUM(Movimenti[Quantita]),
+    Movimenti[Tipo] = "SCARICO"
+)
+
+// Giacenza attuale = carichi - scarichi (ALL filtri data per avere saldo cumulativo)
+Giacenza Attuale =
+VAR MaxData = MAX(Calendario[Data])
+RETURN
+CALCULATE(
+    SUM(Movimenti[Quantita_Netta]),
+    Movimenti[Data] <= MaxData,
+    ALL(Calendario)
+)
+
+// Giacenza alla data selezionata (rispetta i filtri di contesto)
+Giacenza a Data =
+CALCULATE(
+    SUM(Movimenti[Quantita_Netta]),
+    FILTER(
+        ALL(Movimenti[Data]),
+        Movimenti[Data] <= MAX(Calendario[Data])
+    )
+)
+
+// Numero articoli in sottostock (giacenza < scorta minima)
+Articoli Sotto Scorta =
+COUNTROWS(
+    FILTER(
+        Articoli,
+        [Giacenza Attuale] < Articoli[Scorta_Minima]
+    )
+)
+
+// Numero articoli a giacenza zero
+Articoli a Zero =
+COUNTROWS(
+    FILTER(
+        Articoli,
+        [Giacenza Attuale] <= 0
+    )
+)
+
+// Numero articoli totali
+N. Articoli =
+COUNTROWS(Articoli)
+
+
+// ───────────────────────────────────────────────────────────────
+//  SEZIONE 2 – VALORE MAGAZZINO
+// ───────────────────────────────────────────────────────────────
+
+// Valore magazzino = giacenza attuale × prezzo acquisto
+Valore Magazzino =
+SUMX(
+    Articoli,
+    [Giacenza Attuale] * Articoli[Prezzo_Acquisto]
+)
+
+// Valore carichi (entrate economiche)
+Valore Carichi =
+SUMX(
+    FILTER(Movimenti, Movimenti[Tipo] = "CARICO"),
+    RELATED(Articoli[Prezzo_Acquisto]) * Movimenti[Quantita]
+)
+
+// Valore scarichi (consumo/vendite a costo acquisto)
+Valore Scarichi =
+SUMX(
+    FILTER(Movimenti, Movimenti[Tipo] = "SCARICO"),
+    RELATED(Articoli[Prezzo_Acquisto]) * Movimenti[Quantita]
+)
+
+// Valore magazzino per categoria (utile in tabella/matrice)
+Valore per Categoria =
+CALCULATE(
+    [Valore Magazzino],
+    ALLEXCEPT(Articoli, Articoli[Categoria])
+)
+
+// % valore sul totale (per grafico a torta / analisi composizione)
+% Valore Magazzino =
+DIVIDE(
+    [Valore Magazzino],
+    CALCULATE([Valore Magazzino], ALL(Articoli)),
+    0
+)
+
+
+// ───────────────────────────────────────────────────────────────
+//  SEZIONE 3 – MOVIMENTI E TREND
+// ───────────────────────────────────────────────────────────────
+
+// Numero movimenti nel periodo selezionato
+N. Movimenti =
+COUNTROWS(Movimenti)
+
+// Carichi mese precedente (MoM comparison)
+Carichi Mese Prec =
+CALCULATE(
+    [Totale Carichi],
+    PREVIOUSMONTH(Calendario[Data])
+)
+
+// Variazione % carichi mese su mese
+Delta% Carichi MoM =
+DIVIDE(
+    [Totale Carichi] - [Carichi Mese Prec],
+    [Carichi Mese Prec],
+    BLANK()
+)
+
+// Scarichi mese precedente
+Scarichi Mese Prec =
+CALCULATE(
+    [Totale Scarichi],
+    PREVIOUSMONTH(Calendario[Data])
+)
+
+// Variazione % scarichi mese su mese
+Delta% Scarichi MoM =
+DIVIDE(
+    [Totale Scarichi] - [Scarichi Mese Prec],
+    [Scarichi Mese Prec],
+    BLANK()
+)
+
+// Carichi YTD (dall'inizio dell'anno al giorno corrente)
+Carichi YTD =
+CALCULATE(
+    [Totale Carichi],
+    DATESYTD(Calendario[Data])
+)
+
+// Scarichi YTD
+Scarichi YTD =
+CALCULATE(
+    [Totale Scarichi],
+    DATESYTD(Calendario[Data])
+)
+
+
+// ───────────────────────────────────────────────────────────────
+//  SEZIONE 4 – ROTAZIONE E ANALISI ABC
+// ───────────────────────────────────────────────────────────────
+
+// Consumo medio giornaliero (ultimi 90 giorni)
+Consumo Medio Giornaliero =
+VAR GG = 90
+VAR DataFine   = MAX(Calendario[Data])
+VAR DataInizio = DataFine - GG
+VAR TotScarichi =
+    CALCULATE(
+        SUM(Movimenti[Quantita]),
+        Movimenti[Tipo] = "SCARICO",
+        Movimenti[Data] >= DataInizio,
+        Movimenti[Data] <= DataFine,
+        ALL(Calendario)
+    )
+RETURN
+DIVIDE(TotScarichi, GG, 0)
+
+// Giorni di copertura = giacenza attuale / consumo medio giornaliero
+Giorni Copertura =
+DIVIDE(
+    [Giacenza Attuale],
+    [Consumo Medio Giornaliero],
+    9999   -- se consumo = 0 restituisce 9999 (articolo fermo)
+)
+
+// Indice di rotazione annuo (quante volte si rinnova lo stock in un anno)
+Indice Rotazione =
+DIVIDE(
+    CALCULATE([Totale Scarichi], DATESYTD(Calendario[Data])),
+    [Giacenza Attuale],
+    0
+)
+
+// Classificazione ABC basata sul valore degli scarichi cumulato
+// Usare in una tabella calcolata o in una misura di testo
+Classe ABC =
+VAR ScarichiArticolo =
+    CALCULATE(
+        [Valore Scarichi],
+        ALLEXCEPT(Articoli, Articoli[Codice_Articolo])
+    )
+VAR TotaleAssoluto =
+    CALCULATE([Valore Scarichi], ALL(Articoli))
+VAR Perc = DIVIDE(ScarichiArticolo, TotaleAssoluto, 0)
+RETURN
+SWITCH(
+    TRUE(),
+    Perc >= 0.70, "A – Alto valore",
+    Perc >= 0.20, "B – Medio valore",
+               "C – Basso valore"
+)
+
+// Percentuale cumulata degli scarichi per articolo (utile curva di Pareto)
+% Cumulata Scarichi =
+VAR ScarichiArticolo = [Valore Scarichi]
+VAR TotaleAssoluto   = CALCULATE([Valore Scarichi], ALL(Articoli))
+RETURN DIVIDE(ScarichiArticolo, TotaleAssoluto, 0)
+
+
+// ───────────────────────────────────────────────────────────────
+//  SEZIONE 5 – KPI CARD (testi formattati per i visual "Card")
+// ───────────────────────────────────────────────────────────────
+
+// KPI testo stato scorte
+KPI Stato Scorte =
+VAR SottoScorta = [Articoli Sotto Scorta]
+VAR Totale      = [N. Articoli]
+RETURN
+IF(
+    SottoScorta = 0,
+    "✔ Tutti gli articoli sopra scorta minima",
+    "⚠ " & SottoScorta & " / " & Totale & " articoli sotto scorta"
+)
+
+// Formato valore magazzino leggibile
+KPI Valore Magazzino =
+FORMAT([Valore Magazzino], "€ #,##0.00")
+
+// Giorni copertura medi (media ponderata)
+Giorni Copertura Medi =
+AVERAGEX(
+    FILTER(Articoli, [Consumo Medio Giornaliero] > 0),
+    [Giorni Copertura]
+)
