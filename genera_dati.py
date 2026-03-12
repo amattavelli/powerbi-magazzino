@@ -1,5 +1,7 @@
 """
-Generatore dati di esempio per Power BI - Analisi Magazzino
+Generatore dati di esempio per Power BI – Analisi Magazzino
+Struttura: AnagraficaArticoli, MovimentiMagazzino, Depositi,
+           Causali, OrdiniClienti, AnagraficaClienti
 Esegui: pip install openpyxl pandas && python genera_dati.py
 """
 
@@ -8,156 +10,230 @@ import pandas as pd
 from datetime import date, timedelta
 
 random.seed(42)
+OUTPUT_DIR = "dati"
 
-# ─────────────────────────────────────────
-# 1. FORNITORI
-# ─────────────────────────────────────────
-fornitori = [
-    {"ID_Fornitore": "F001", "Ragione_Sociale": "Alfa Componenti Srl",    "Categoria": "Elettronica",   "Lead_Time_gg": 7},
-    {"ID_Fornitore": "F002", "Ragione_Sociale": "Beta Metalli SpA",        "Categoria": "Metalli",       "Lead_Time_gg": 14},
-    {"ID_Fornitore": "F003", "Ragione_Sociale": "Gamma Plastiche Srl",     "Categoria": "Plastiche",     "Lead_Time_gg": 10},
-    {"ID_Fornitore": "F004", "Ragione_Sociale": "Delta Elettric SpA",      "Categoria": "Elettronica",   "Lead_Time_gg": 5},
-    {"ID_Fornitore": "F005", "Ragione_Sociale": "Epsilon Chimici Srl",     "Categoria": "Chimica",       "Lead_Time_gg": 21},
+# ─────────────────────────────────────────────────────────────
+# 1. DEPOSITI
+# ─────────────────────────────────────────────────────────────
+depositi = [
+    {"CodiceDeposito": "DEP01", "NomeDeposito": "Magazzino Centrale",  "Citta": "Milano",   "Responsabile": "Marco Bianchi"},
+    {"CodiceDeposito": "DEP02", "NomeDeposito": "Magazzino Nord",       "Citta": "Torino",   "Responsabile": "Laura Verdi"},
+    {"CodiceDeposito": "DEP03", "NomeDeposito": "Magazzino Sud",        "Citta": "Napoli",   "Responsabile": "Giovanni Russo"},
+    {"CodiceDeposito": "DEP04", "NomeDeposito": "Deposito Esterno A",   "Citta": "Bologna",  "Responsabile": "Sara Neri"},
+    {"CodiceDeposito": "DEP05", "NomeDeposito": "Deposito Esterno B",   "Citta": "Firenze",  "Responsabile": "Paolo Conti"},
 ]
+df_depositi = pd.DataFrame(depositi)
 
-df_fornitori = pd.DataFrame(fornitori)
+# ─────────────────────────────────────────────────────────────
+# 2. CAUSALI
+# ─────────────────────────────────────────────────────────────
+causali = [
+    {"CodiceCausale": "CAR01", "DescrizioneCausale": "Acquisto da fornitore",      "TipoMovimento": "CARICO",  "IncideSuOrdine": False},
+    {"CodiceCausale": "CAR02", "DescrizioneCausale": "Reso da cliente",             "TipoMovimento": "CARICO",  "IncideSuOrdine": True},
+    {"CodiceCausale": "CAR03", "DescrizioneCausale": "Carico da produzione",        "TipoMovimento": "CARICO",  "IncideSuOrdine": False},
+    {"CodiceCausale": "CAR04", "DescrizioneCausale": "Apertura inventario",         "TipoMovimento": "CARICO",  "IncideSuOrdine": False},
+    {"CodiceCausale": "SCA01", "DescrizioneCausale": "Vendita a cliente",           "TipoMovimento": "SCARICO", "IncideSuOrdine": True},
+    {"CodiceCausale": "SCA02", "DescrizioneCausale": "Scarico per produzione",      "TipoMovimento": "SCARICO", "IncideSuOrdine": False},
+    {"CodiceCausale": "SCA03", "DescrizioneCausale": "Reso a fornitore",            "TipoMovimento": "SCARICO", "IncideSuOrdine": False},
+    {"CodiceCausale": "SCA04", "DescrizioneCausale": "Scarico per conto lavoro",    "TipoMovimento": "SCARICO", "IncideSuOrdine": False},
+    {"CodiceCausale": "TRA01", "DescrizioneCausale": "Trasferimento tra depositi",  "TipoMovimento": "CARICO",  "IncideSuOrdine": False},
+]
+df_causali = pd.DataFrame(causali)
 
-# ─────────────────────────────────────────
-# 2. ARTICOLI (anagrafica)
-# ─────────────────────────────────────────
-categorie = ["Elettronica", "Metalli", "Plastiche", "Chimica", "Meccanica"]
-unita_misura = ["PZ", "KG", "MT", "LT", "CF"]
-
+# ─────────────────────────────────────────────────────────────
+# 3. ANAGRAFICA ARTICOLI
+# ─────────────────────────────────────────────────────────────
 articoli_raw = [
-    ("ART001", "Condensatore 100µF",        "Elettronica", "F001", 0.45,  50,  "PZ"),
-    ("ART002", "Resistenza 10kΩ",           "Elettronica", "F001", 0.12, 200,  "PZ"),
-    ("ART003", "Microcontrollore STM32",    "Elettronica", "F004", 8.50,  30,  "PZ"),
-    ("ART004", "Cavo coassiale RG58",       "Elettronica", "F004", 1.20, 100,  "MT"),
-    ("ART005", "Lamiera acciaio 2mm",       "Metalli",     "F002", 3.80,  20,  "MT"),
-    ("ART006", "Profilo alluminio 40x40",   "Metalli",     "F002", 2.60,  15,  "MT"),
-    ("ART007", "Vite M6x20 Inox",          "Metalli",     "F002", 0.08, 500,  "PZ"),
-    ("ART008", "Tubo PVC Ø32",             "Plastiche",   "F003", 1.90,  40,  "MT"),
-    ("ART009", "Raccordo T Ø25",           "Plastiche",   "F003", 0.65,  80,  "PZ"),
-    ("ART010", "Granulo PP naturale",       "Plastiche",   "F003",22.00,  10,  "KG"),
-    ("ART011", "Solvente isopropilico",     "Chimica",     "F005", 4.50,  15,  "LT"),
-    ("ART012", "Resina epossidica bicomp.", "Chimica",     "F005",18.00,   8,  "KG"),
-    ("ART013", "Cuscinetto 6202-2RS",       "Meccanica",   "F002", 1.80,  60,  "PZ"),
-    ("ART014", "Cinghia dentata T5-500",    "Meccanica",   "F002", 3.20,  25,  "PZ"),
-    ("ART015", "Pneumatico 195/65 R15",    "Meccanica",   "F002",52.00,  10,  "PZ"),
-    ("ART016", "LED RGB 5mm",              "Elettronica", "F001", 0.22, 300,  "PZ"),
-    ("ART017", "Relè 12V 10A",             "Elettronica", "F004", 1.10,  50,  "PZ"),
-    ("ART018", "Tronchetto HDPE Ø110",     "Plastiche",   "F003", 7.40,  12,  "MT"),
-    ("ART019", "Acido cloridrico 30%",      "Chimica",     "F005", 9.00,   5,  "LT"),
-    ("ART020", "Flangia DN50 PN16",        "Metalli",     "F002", 6.70,  20,  "PZ"),
+    ("ART001", "Condensatore 100µF",        "Elettronica",  "PZ",  0.45, 1.20,  50),
+    ("ART002", "Resistenza 10kΩ",           "Elettronica",  "PZ",  0.12, 0.35, 200),
+    ("ART003", "Microcontrollore STM32",    "Elettronica",  "PZ",  8.50,22.00,  30),
+    ("ART004", "Cavo coassiale RG58",       "Elettronica",  "MT",  1.20, 3.50, 100),
+    ("ART005", "Lamiera acciaio 2mm",       "Metalli",      "MT",  3.80, 9.00,  20),
+    ("ART006", "Profilo alluminio 40x40",   "Metalli",      "MT",  2.60, 6.50,  15),
+    ("ART007", "Vite M6x20 Inox",          "Metalli",      "PZ",  0.08, 0.25, 500),
+    ("ART008", "Tubo PVC Ø32",             "Plastiche",    "MT",  1.90, 4.80,  40),
+    ("ART009", "Raccordo T Ø25",           "Plastiche",    "PZ",  0.65, 1.80,  80),
+    ("ART010", "Granulo PP naturale",       "Plastiche",    "KG", 22.00,48.00,  10),
+    ("ART011", "Solvente isopropilico",     "Chimica",      "LT",  4.50,11.00,  15),
+    ("ART012", "Resina epossidica bicomp.", "Chimica",      "KG", 18.00,42.00,   8),
+    ("ART013", "Cuscinetto 6202-2RS",       "Meccanica",    "PZ",  1.80, 4.50,  60),
+    ("ART014", "Cinghia dentata T5-500",    "Meccanica",    "PZ",  3.20, 8.00,  25),
+    ("ART015", "Pneumatico 195/65 R15",    "Meccanica",    "PZ", 52.00,95.00,  10),
+    ("ART016", "LED RGB 5mm",              "Elettronica",  "PZ",  0.22, 0.65, 300),
+    ("ART017", "Relè 12V 10A",             "Elettronica",  "PZ",  1.10, 3.20,  50),
+    ("ART018", "Tronchetto HDPE Ø110",     "Plastiche",    "MT",  7.40,18.00,  12),
+    ("ART019", "Acido cloridrico 30%",      "Chimica",      "LT",  9.00,22.00,   5),
+    ("ART020", "Flangia DN50 PN16",        "Metalli",      "PZ",  6.70,16.00,  20),
 ]
 
-articoli = []
-for cod, desc, cat, forn, prezzo, scMin, um in articoli_raw:
-    articoli.append({
-        "Codice_Articolo": cod,
-        "Descrizione":     desc,
-        "Categoria":       cat,
-        "ID_Fornitore":    forn,
-        "Prezzo_Acquisto": prezzo,
-        "Scorta_Minima":   scMin,
-        "Unita_Misura":    um,
-    })
+df_articoli = pd.DataFrame([{
+    "CodiceArticolo": r[0], "Descrizione": r[1], "Categoria": r[2],
+    "UnitaMisura": r[3], "PrezzoAcquisto": r[4], "PrezzoVendita": r[5],
+    "ScortaMinima": r[6]
+} for r in articoli_raw])
 
-df_articoli = pd.DataFrame(articoli)
+# ─────────────────────────────────────────────────────────────
+# 4. ANAGRAFICA CLIENTI
+# ─────────────────────────────────────────────────────────────
+clienti_raw = [
+    ("CLI001", "Techno Solutions Srl",    "Via Roma 12",        "Milano",   "MI", "IT01234567890"),
+    ("CLI002", "Officine Meccaniche SpA", "Corso Italia 45",    "Torino",   "TO", "IT09876543210"),
+    ("CLI003", "Plastik Nord Srl",        "Via Garibaldi 8",    "Bergamo",  "BG", "IT11223344556"),
+    ("CLI004", "Elettro Sud SpA",         "Viale Kennedy 33",   "Napoli",   "NA", "IT66778899001"),
+    ("CLI005", "Chimica Verde Srl",       "Via Po 77",          "Bologna",  "BO", "IT55443322110"),
+    ("CLI006", "Metal Works SpA",         "Piazza Duomo 1",     "Brescia",  "BS", "IT33221100998"),
+    ("CLI007", "Automazione Italia Srl",  "Via Dante 90",       "Padova",   "PD", "IT77889900112"),
+    ("CLI008", "Industria Futura SpA",    "Corso Vittorio 15",  "Firenze",  "FI", "IT22334455667"),
+]
 
-# ─────────────────────────────────────────
-# 3. MOVIMENTI (2 anni di storico)
-# ─────────────────────────────────────────
+df_clienti = pd.DataFrame([{
+    "CodiceCliente": r[0], "RagioneSociale": r[1], "Indirizzo": r[2],
+    "Citta": r[3], "Provincia": r[4], "PartitaIVA": r[5]
+} for r in clienti_raw])
+
+# ─────────────────────────────────────────────────────────────
+# 5. ORDINI CLIENTI
+# ─────────────────────────────────────────────────────────────
 start_date = date(2024, 1, 1)
 end_date   = date(2025, 12, 31)
+stati_ordine = ["Confermato", "In lavorazione", "Evaso", "Evaso parziale", "Annullato"]
+pesi_stati   = [0.15, 0.10, 0.60, 0.10, 0.05]
 
-# Giacenze iniziali (al 1/1/2024)
-giacenze_iniziali = {
-    "ART001": 350, "ART002": 1200, "ART003": 85,  "ART004": 600,
-    "ART005": 120, "ART006": 80,   "ART007": 3000,"ART008": 250,
-    "ART009": 400, "ART010": 60,   "ART011": 40,  "ART012": 30,
-    "ART013": 180, "ART014": 90,   "ART015": 40,  "ART016": 2000,
-    "ART017": 220, "ART018": 55,   "ART019": 25,  "ART020": 110,
-}
+ordini = []
+ord_num = 1
+current = start_date
+while current <= end_date:
+    n = random.randint(0, 3)
+    for _ in range(n):
+        cliente   = random.choice(df_clienti["CodiceCliente"].tolist())
+        data_cons = current + timedelta(days=random.randint(7, 30))
+        stato     = random.choices(stati_ordine, weights=pesi_stati)[0]
+        articoli_ordine = random.sample(df_articoli["CodiceArticolo"].tolist(), random.randint(1, 5))
+        righe = []
+        for art in articoli_ordine:
+            prezzo = df_articoli.loc[df_articoli["CodiceArticolo"] == art, "PrezzoVendita"].values[0]
+            qty    = random.randint(1, 50)
+            righe.append(prezzo * qty)
+        ordini.append({
+            "NumeroOrdine":  f"ORD-{current.year}-{ord_num:05d}",
+            "DataOrdine":    current,
+            "CodiceCliente": cliente,
+            "DataConsegna":  data_cons,
+            "Stato":         stato,
+            "NumRighe":      len(righe),
+            "TotaleOrdine":  round(sum(righe), 2),
+        })
+        ord_num += 1
+    current += timedelta(days=1)
+
+df_ordini = pd.DataFrame(ordini)
+df_ordini["DataOrdine"]   = pd.to_datetime(df_ordini["DataOrdine"])
+df_ordini["DataConsegna"] = pd.to_datetime(df_ordini["DataConsegna"])
+
+# ─────────────────────────────────────────────────────────────
+# 6. MOVIMENTI MAGAZZINO
+# ─────────────────────────────────────────────────────────────
+codici_dep     = df_depositi["CodiceDeposito"].tolist()
+codici_causale = df_causali["CodiceCausale"].tolist()
+causali_carico = df_causali[df_causali["TipoMovimento"] == "CARICO"]["CodiceCausale"].tolist()
+causali_scarico= df_causali[df_causali["TipoMovimento"] == "SCARICO"]["CodiceCausale"].tolist()
+num_ordini     = df_ordini["NumeroOrdine"].tolist()
+
+# Giacenze iniziali per deposito (DEP01 è il principale)
+giacenze = {}
+for art in df_articoli["CodiceArticolo"]:
+    scorta = df_articoli.loc[df_articoli["CodiceArticolo"] == art, "ScortaMinima"].values[0]
+    giacenze[(art, "DEP01")] = int(scorta * 5)
+    giacenze[(art, "DEP02")] = int(scorta * 2)
+    for dep in ["DEP03", "DEP04", "DEP05"]:
+        giacenze[(art, dep)] = int(scorta * random.uniform(0.5, 1.5))
 
 movimenti = []
 mov_id = 1
-saldi = dict(giacenze_iniziali)
 
-# Inserimento giacenze iniziali come carico di apertura
-for cod, qty in giacenze_iniziali.items():
+# Carichi di apertura (01/01/2024)
+for (art, dep), qty in giacenze.items():
     movimenti.append({
-        "ID_Movimento":   mov_id,
+        "IDMovimento":    mov_id,
         "Data":           date(2024, 1, 1),
-        "Codice_Articolo":cod,
-        "Tipo":           "CARICO",
+        "CodiceArticolo": art,
+        "CodiceDeposito": dep,
+        "CodiceCausale":  "CAR04",
+        "NumeroOrdine":   None,
         "Quantita":       qty,
-        "Documento":      "APE-2024-001",
         "Note":           "Giacenza iniziale",
     })
     mov_id += 1
 
-# Movimenti casuali per tutto il periodo
+# Movimenti giornalieri
 current = start_date + timedelta(days=1)
-doc_num = 1
 while current <= end_date:
-    # 2-5 movimenti al giorno
-    n_mov = random.randint(2, 5)
-    codici_giorno = random.sample([a["Codice_Articolo"] for a in articoli], n_mov)
+    n_mov = random.randint(3, 8)
+    for _ in range(n_mov):
+        art = random.choice(df_articoli["CodiceArticolo"].tolist())
+        dep = random.choice(codici_dep)
+        saldo = giacenze.get((art, dep), 0)
+        scorta = df_articoli.loc[df_articoli["CodiceArticolo"] == art, "ScortaMinima"].values[0]
 
-    for cod in codici_giorno:
-        saldo_corrente = saldi.get(cod, 0)
-        articolo       = next(a for a in articoli if a["Codice_Articolo"] == cod)
-        scorta_min     = articolo["Scorta_Minima"]
-
-        # Logica: probabilità carico alta se sotto soglia
-        peso_carico = 0.7 if saldo_corrente < scorta_min * 1.5 else 0.35
+        # Scegli tipo movimento
+        peso_carico = 0.65 if saldo < scorta * 1.5 else 0.35
         tipo = "CARICO" if random.random() < peso_carico else "SCARICO"
 
         if tipo == "CARICO":
-            qty = random.randint(int(scorta_min * 0.5), int(scorta_min * 3))
-            prefisso = "DDT"
+            causale = random.choice(causali_carico)
+            qty = random.randint(int(scorta * 0.5), int(scorta * 3))
+            num_ord = None
         else:
-            max_scarico = max(1, int(saldo_corrente * 0.4))
-            qty = random.randint(1, max_scarico) if saldo_corrente > 0 else 0
+            causale = random.choice(causali_scarico)
+            max_sc = max(1, int(saldo * 0.4))
+            qty = random.randint(1, max_sc) if saldo > 0 else 0
             if qty == 0:
                 continue
-            prefisso = "ODP"
+            # Collega a un ordine se la causale lo prevede
+            inc = df_causali.loc[df_causali["CodiceCausale"] == causale, "IncideSuOrdine"].values[0]
+            num_ord = random.choice(num_ordini) if inc else None
 
-        saldi[cod] = saldi.get(cod, 0) + (qty if tipo == "CARICO" else -qty)
+        giacenze[(art, dep)] = giacenze.get((art, dep), 0) + (qty if tipo == "CARICO" else -qty)
 
         movimenti.append({
-            "ID_Movimento":    mov_id,
-            "Data":            current,
-            "Codice_Articolo": cod,
-            "Tipo":            tipo,
-            "Quantita":        qty,
-            "Documento":       f"{prefisso}-{current.year}-{doc_num:05d}",
-            "Note":            "",
+            "IDMovimento":    mov_id,
+            "Data":           current,
+            "CodiceArticolo": art,
+            "CodiceDeposito": dep,
+            "CodiceCausale":  causale,
+            "NumeroOrdine":   num_ord,
+            "Quantita":       qty,
+            "Note":           "",
         })
-        mov_id  += 1
-        doc_num += 1
+        mov_id += 1
 
     current += timedelta(days=1)
 
 df_movimenti = pd.DataFrame(movimenti)
 df_movimenti["Data"] = pd.to_datetime(df_movimenti["Data"])
 
-# ─────────────────────────────────────────
-# 4. EXPORT EXCEL
-# ─────────────────────────────────────────
-output_dir = "dati"
+# Aggiungi colonna TipoMovimento per comodità
+df_movimenti = df_movimenti.merge(
+    df_causali[["CodiceCausale", "TipoMovimento"]],
+    on="CodiceCausale", how="left"
+)
 
-with pd.ExcelWriter(f"{output_dir}/Fornitori.xlsx", engine="openpyxl") as w:
-    df_fornitori.to_excel(w, index=False, sheet_name="Fornitori")
+# ─────────────────────────────────────────────────────────────
+# 7. EXPORT EXCEL
+# ─────────────────────────────────────────────────────────────
+files = {
+    "Depositi.xlsx":           df_depositi,
+    "Causali.xlsx":            df_causali,
+    "AnagraficaArticoli.xlsx": df_articoli,
+    "AnagraficaClienti.xlsx":  df_clienti,
+    "OrdiniClienti.xlsx":      df_ordini,
+    "MovimentiMagazzino.xlsx": df_movimenti,
+}
 
-with pd.ExcelWriter(f"{output_dir}/Articoli.xlsx", engine="openpyxl") as w:
-    df_articoli.to_excel(w, index=False, sheet_name="Articoli")
+for filename, df in files.items():
+    sheet = filename.replace(".xlsx", "")
+    with pd.ExcelWriter(f"{OUTPUT_DIR}/{filename}", engine="openpyxl") as w:
+        df.to_excel(w, index=False, sheet_name=sheet)
+    print(f"✓ {filename:<30} → {len(df):>5} righe")
 
-with pd.ExcelWriter(f"{output_dir}/Movimenti.xlsx", engine="openpyxl") as w:
-    df_movimenti.to_excel(w, index=False, sheet_name="Movimenti")
-
-print(f"✓ Fornitori.xlsx   → {len(df_fornitori)} righe")
-print(f"✓ Articoli.xlsx    → {len(df_articoli)} righe")
-print(f"✓ Movimenti.xlsx   → {len(df_movimenti)} righe")
 print("\nFile salvati in ./dati/")
